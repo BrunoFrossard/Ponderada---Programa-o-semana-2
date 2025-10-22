@@ -12,9 +12,10 @@ Você pode acessar o projeto diretamente neste link:
 
 A montagem é composta por:
 - 1x Arduino UNO  
-- 1x Resistor  
+- 2x Resistores  
 - 1x Capacitor eletrolítico  
-- Jumpers e protoboard  
+- Jumpers e protoboard
+- 1 interruptor
 
 O Arduino faz leituras da tensão no capacitor por meio de uma entrada analógica (A0), calculando também a tensão no resistor por diferença.
 
@@ -25,37 +26,64 @@ O Arduino faz leituras da tensão no capacitor por meio de uma entrada analógic
 
 ##  Código Utilizado
 
-
+```cpp
 const int PINO = A0;
-const int N_AMOSTRAS = 10;              // número de leituras para média
-const unsigned long INTERVAL_MS = 100;  // intervalo entre blocos (ms)
+const int N_AMOSTRAS = 30;            // amostras por leitura
+const unsigned long INTERVAL_MS = 100; // intervalo entre blocos
+const int JANELA_MEDIA = 10;          // janela da média deslizante
+
+float mediaVc[JANELA_MEDIA];
+int indice = 0;
+bool bufferCheio = false;
 
 void setup() {
   Serial.begin(9600);
-  analogReference(DEFAULT); // referência padrão de 5V
-  delay(200);
-  Serial.println("tempo_ms,Vc_V,Vr_V"); // cabeçalho CSV
+  analogReference(DEFAULT);
+  delay(300);
+
+  Serial.println("tempo_ms,Vc_V,Vr_V");
+}
+
+float mediaDeslizante(float novoValor) {
+  mediaVc[indice] = novoValor;
+  indice = (indice + 1) % JANELA_MEDIA;
+
+  if (indice == 0) bufferCheio = true;
+
+  int limite = bufferCheio ? JANELA_MEDIA : indice;
+  float soma = 0;
+  for (int i = 0; i < limite; i++) soma += mediaVc[i];
+  return soma / limite;
 }
 
 void loop() {
   unsigned long t = millis();
+
   long soma = 0;
   for (int i = 0; i < N_AMOSTRAS; i++) {
     soma += analogRead(PINO);
     delay(2);
   }
+
   float valorMedio = (float)soma / N_AMOSTRAS;
-  float Vc = valorMedio * 5.0 / 1023.0;  // tensão no capacitor
-  float Vr = 5.0 - Vc;                   // tensão no resistor
+  float Vc = valorMedio * 5.0 / 1023.0;
+
+  // aplica média deslizante para suavizar em forma de reta
+  float Vc_filtrado = mediaDeslizante(Vc);
+
+  // Vr segue a diferença linear em relação a Vc
+  float Vr = 5.0 - Vc_filtrado;
 
   Serial.print(t);
   Serial.print(",");
-  Serial.print(Vc, 4);
+  Serial.print(Vc_filtrado, 4);
   Serial.print(",");
   Serial.println(Vr, 4);
 
   delay(INTERVAL_MS);
 }
+```
+
 
 
 ## Gráfico de Carga no Capacitor ( C)
